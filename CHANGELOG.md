@@ -1,3 +1,9 @@
+## v2.6.0 [2026-12-02]
+
+_Bug fixes_
+
+- Fixed the `securitycenter_container_image_scan_enabled` query to check whether Microsoft Defender for Containers or Microsoft Defender CSPM is enabled for each subscription, as these plans provide vulnerability scanning of container registry images. The query previously used the `azure_security_center_sub_assessment` table, which no longer returns data since Microsoft retired the sub-assessments API, so the control alarmed for every subscription.
+
 ## v2.5.3 [2026-10-26]
 
 _Bug fixes_

@@ -256,7 +256,7 @@ control "securitycenter_wdatp_integration" {
 
 control "securitycenter_container_image_scan_enabled" {
   title       = "Security Center container image scan should be enabled"
-  description = "This control ensures that image scan for container registries are enabled."
+  description = "This control ensures that vulnerability scanning of container registry images is enabled, through Microsoft Defender for Containers or Microsoft Defender CSPM."
   query       = query.securitycenter_container_image_scan_enabled
 
   tags = local.regulatory_compliance_securitycenter_common_tags
@@ -860,21 +860,32 @@ query "securitycenter_pricing_standard" {
 
 query "securitycenter_container_image_scan_enabled" {
   sql = <<-EOQ
+    with image_scan_plans as (
+      select
+        subscription_id,
+        string_agg(case name when 'Containers' then 'Defender for Containers' else 'Defender CSPM' end, ' and ' order by name) filter (where pricing_tier = 'Standard') as enabled_plans
+      from
+        azure_security_center_subscription_pricing
+      where
+        name in ('CloudPosture', 'Containers')
+      group by
+        subscription_id
+    )
     select
-      sub_assessment.id as resource,
+      sub.id as resource,
       case
-        when container_registry_vulnerability_properties ->> 'AssessedResourceType' = 'ContainerRegistryVulnerability' then 'ok'
+        when p.enabled_plans is not null then 'ok'
         else 'alarm'
       end as status,
       case
-        when container_registry_vulnerability_properties ->> 'AssessedResourceType' = 'ContainerRegistryVulnerability' then sub_assessment.name || ' container image scan enabled.'
-        else sub_assessment.name || ' container image scan disabled.'
+        when p.enabled_plans is not null then sub.display_name || ' container image scan enabled through ' || p.enabled_plans || '.'
+        else sub.display_name || ' container image scan disabled.'
       end as reason
-      ${replace(local.common_dimensions_subscription_id_qualifier_sql, "__QUALIFIER__", "sub_assessment.")}
+      ${replace(local.common_dimensions_subscription_id_qualifier_sql, "__QUALIFIER__", "sub.")}
       ${replace(local.common_dimensions_qualifier_subscription_sql, "__QUALIFIER__", "sub.")}
     from
-      azure_security_center_sub_assessment sub_assessment
-      right join azure_subscription sub on sub_assessment.subscription_id = sub.subscription_id;
+      azure_subscription sub
+      left join image_scan_plans p on p.subscription_id = sub.subscription_id;
   EOQ
 }
 
